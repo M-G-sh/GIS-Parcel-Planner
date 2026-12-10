@@ -1,0 +1,21 @@
+{
+  "name": "gis-parcel-planner",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GIS Parcel Planner: a static web page (index.html). Node is used for the automated tests only.",
+  "license": "UNLICENSED",
+  "scripts": {
+    "test": "node tests/run-all.js",
+    "test:unit": "node tests/run-all.js --unit",
+    "test:e2e": "node tests/run-all.js --e2e",
+    "fixtures": "node tests/generate_fixtures.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "jszip": "3.10.1",
+    "playwright-core": "1.65.2",
+    "polygon-clipping": "0.15.7"
+  }
+}

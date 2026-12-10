@@ -19,3 +19,30 @@ node_modules/
 *.log
 *.tmp
 *~
+
+# Secrets and local settings
+.env
+.env.*
+*.pem
+*.key
+.claude/settings.local.json
+
+# GIS data (real project data is never published; tests build their own synthetic data)
+*.gdb/
+*.lock
+*.shp
+*.shx
+*.dbf
+*.prj
+*.cpg
+*.sbn
+*.sbx
+*.qix
+*.kmz
+*.zip
+*.gpkg
+*.aprx
+
+# Test and export output
+test-results/
+playwright-report/

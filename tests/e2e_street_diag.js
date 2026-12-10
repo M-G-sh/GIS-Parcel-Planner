@@ -6,7 +6,7 @@
    · centre line / street boundary told apart when the road layer has a line-type field
    · a manual street choice (a confirmation when a parcel is in between), «no street», and back to automatic
    · nothing linked automatically when two streets are equally likely; the setback rules unchanged (front = width ÷ 5, 3…6 m)
-   Synthetic cases built here (WGS84 GeoJSON); then road test.zip (ROAD_TEST_ZIP, default %USERPROFILE%/Downloads/road test.zip) if present.
+   Synthetic cases built here (WGS84 GeoJSON); then, optional, a zipped parcel + road layer given by the environment variable ROAD_TEST_ZIP (skipped when it is not set).
    Needs playwright-core (NODE_PATH) and Chromium/Chrome (CHROME_PATH).  Run: node tests/e2e_street_diag.js */
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 const {chromium}=require('playwright-core');const G=require('../street-geometry.js');
@@ -101,8 +101,8 @@ const VERTS=`S.verts.map(v=>({role:v.role,sb:v.sb,name:v.name,pick:v.streetPick?
     assert.match(p.text,/مقبول \(خط على حد القطعة\)/);log('D-EDGE: «حد شارع (من البيانات)», linked as a boundary line, front 3.2 m');
 
     // ---------- road test.zip ----------
-    const zip=process.env.ROAD_TEST_ZIP||path.join(os.homedir(),'Downloads','road test.zip');
-    if(fs.existsSync(zip)){console.log('road test.zip');
+    const zip=process.env.ROAD_TEST_ZIP||'';
+    if(zip&&fs.existsSync(zip)){console.log('road test.zip');
       await page.evaluate(()=>new Promise(r=>{localStorage.clear();const q=indexedDB.deleteDatabase('gis-parcel-planner-final');q.onsuccess=q.onerror=q.onblocked=()=>r()}));
       await page.goto(base+'index.html');await page.waitForFunction(()=>typeof compute==='function'&&window.polygonClipping);
       await page.setInputFiles('#parcelFile',zip);await page.waitForFunction(()=>CUR_PC&&ROADS.length>0&&PARCELS.some(p=>p.no==='101/5'),null,{timeout:30000});

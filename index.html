@@ -842,6 +842,9 @@ function utm2ll(E,Nn,z){const e4=E2*E2,e6=e4*E2,Mm=Nn/K0,mu=Mm/(GA*(1-E2/4-3*e4/
   const s=Math.sin(p1),c1=Math.cos(p1),t=Math.tan(p1),C1=EP2*c1*c1,T1=t*t,N1=GA/Math.sqrt(1-E2*s*s),R1=GA*(1-E2)/Math.pow(1-E2*s*s,1.5),D=(E-500000)/(N1*K0);
   const lat=p1-(N1*t/R1)*(D*D/2-(5+3*T1+10*C1-4*C1*C1-9*EP2)*D**4/24+(61+90*T1+298*C1+45*T1*T1-252*EP2-3*C1*C1)*D**6/720);
   const lon=cmer(z)*D2R+(D-(1+2*T1+C1)*D**3/6+(5-2*C1+28*T1-3*C1*C1+8*EP2+24*T1*T1)*D**5/120)/c1;return{lat:lat*R2D,lon:lon*R2D}}
+// Web Mercator (EPSG:3857, «WGS 1984 Web Mercator Auxiliary Sphere»): spherical, radius = the WGS 84 semi-major axis
+function merc2ll(x,y){return{lat:(2*Math.atan(Math.exp(y/GA))-Math.PI/2)*R2D,lon:x/GA*R2D}}
+function ll2merc(lat,lon){return{x:lon*D2R*GA,y:GA*Math.log(Math.tan(Math.PI/4+lat*D2R/2))}}
 function localFrame(lat0,lon0){const s=Math.sin(lat0*D2R),w=Math.sqrt(1-E2*s*s),mLat=GA*(1-E2)/(w*w*w)*D2R,mLon=GA/w*Math.cos(lat0*D2R)*D2R;
   return{toLL:p=>({lat:lat0+p.y/mLat,lon:lon0+p.x/mLon}),fromLL:ll=>({x:(ll.lon-lon0)*mLon,y:(ll.lat-lat0)*mLat})}}
 function qiblaBearing(lat,lon){const p1=lat*D2R,p2=KAABA.lat*D2R,dl=(KAABA.lon-lon)*D2R;
@@ -2153,7 +2156,7 @@ function drawTx(m,geo,mini,T){
   const on=primary?primary.nOut:null,V=(tx.orient==='north'||(tx.orient!=='sheet'&&!on)?0:tx.orient==='sheet'?(+S.sheet.vr||0)*D2R:-Math.PI/2-Math.atan2(on.y,on.x))+(clamp(+tx.rot||0,-180,180))*D2R;
   const RP=m.P.map(p=>rotV(p,V));
   const sn=e=>{const q=rotV(e.nOut,V);return{x:q.x,y:-q.y}};
-  const neigh=txNeighbours(m);
+  const neigh=txNeighbours(m),runs=txStreetRuns(streets,m);
   // dimension text: dark edge lengths outside, blue setback values inside the band; every label is a rotated box that must not overlap another
   const halo=(s,X,Y,sz,weight,col,ang=0,dir='ltr',hw=.3)=>{x.save();x.font=font(sz,weight);x.textAlign='center';x.textBaseline='middle';x.direction=dir;x.translate(X,Y);if(ang)x.rotate(ang);
     x.lineJoin='round';x.lineWidth=sz*hw;x.strokeStyle='rgba(255,255,255,.95)';x.strokeText(String(s),0,0);x.fillStyle=col;x.fillText(String(s),0,0);x.restore()};
@@ -2172,12 +2175,21 @@ function drawTx(m,geo,mini,T){
     const path=ring=>{x.beginPath();ring.forEach((p,i)=>i?x.lineTo(p.x,p.y):x.moveTo(p.x,p.y));x.closePath()};
     x.save();x.beginPath();x.rect(R.x,R.y,R.w,R.h);x.clip();x.fillStyle=C.mapBg;x.fillRect(R.x,R.y,R.w,R.h);
     const pts=m.P.map(T2),labels=[];
-    // a road band outside every street edge (each frontage of a corner parcel gets its own street)
-    streets.forEach(e=>{const a=T2(e.a),b=T2(e.b),L=Math.hypot(b.x-a.x,b.y-a.y)||1,t={x:(b.x-a.x)/L,y:(b.y-a.y)/L},d=sn(e),E=4000;
-      const A0={x:a.x-t.x*E,y:a.y-t.y*E},B0={x:b.x+t.x*E,y:b.y+t.y*E};
-      path([A0,B0,{x:B0.x+d.x*roadW,y:B0.y+d.y*roadW},{x:A0.x+d.x*roadW,y:A0.y+d.y*roadW}]);x.fillStyle=C.road;x.fill();
-      line(A0.x+d.x*roadW,A0.y+d.y*roadW,B0.x+d.x*roadW,B0.y+d.y*roadW,C.roadEdge,1);
-      labels.push({e,a,b,L,t,d})});
+    // a road band outside the street edges, extended past both ends: one straight band for a single street edge (each frontage of
+    // a corner parcel gets its own street); one band following the edges for consecutive street edges (rounded at their joints),
+    // so the bands of a curved frontage never fan out across each other
+    const EXT=4000,seg=e=>{const a=T2(e.a),b=T2(e.b),L=Math.hypot(b.x-a.x,b.y-a.y)||1;return{e,a,b,L,t:{x:(b.x-a.x)/L,y:(b.y-a.y)/L},d:sn(e)}},off=(p,d)=>({x:p.x+d.x*roadW,y:p.y+d.y*roadW});
+    runs.forEach(run=>{const G=run.map(seg),f=G[0],l=G.at(-1),A0={x:f.a.x-f.t.x*EXT,y:f.a.y-f.t.y*EXT},B0={x:l.b.x+l.t.x*EXT,y:l.b.y+l.t.y*EXT};
+      const kerb=[off(A0,f.d)];G.forEach(g=>kerb.push(off(g.a,g.d),off(g.b,g.d)));kerb.push(off(B0,l.d));
+      x.fillStyle=C.road;path([A0,...G.map(g=>g.a),l.b,B0,...kerb.slice().reverse()]);x.fill();
+      for(let k=1;k<G.length;k++){const p=G[k].a;x.beginPath();x.arc(p.x,p.y,roadW,0,2*Math.PI);x.fill()}
+      // the outer kerb, an arc around each joint
+      x.beginPath();x.moveTo(kerb[0].x,kerb[0].y);G.forEach((g,k)=>{if(k){const a1=Math.atan2(G[k-1].d.y,G[k-1].d.x),a2=Math.atan2(g.d.y,g.d.x);let df=a2-a1;
+          while(df>Math.PI)df-=2*Math.PI;while(df<=-Math.PI)df+=2*Math.PI;x.arc(g.a.x,g.a.y,roadW,a1,a2,df<0)}
+        const p=off(g.a,g.d),q=off(g.b,g.d);x.lineTo(p.x,p.y);x.lineTo(q.x,q.y)});
+      x.lineTo(kerb.at(-1).x,kerb.at(-1).y);x.strokeStyle=C.roadEdge;x.lineWidth=1;x.stroke();
+      // the street name once per run: on its longest edge of that name
+      G.forEach(g=>{if(!G.some(o=>o!==g&&o.e.name===g.e.name&&(o.L>g.L||o.L===g.L&&G.indexOf(o)<G.indexOf(g))))labels.push(g)})});
     // neighbouring parcels are filled over the road bands: a band (drawn long, past the frontage) stays visible only where no
     // parcel stands, i.e. on the real street, never across the parcels along it
     if(!(REF&&plan))neigh.forEach(nb=>{const q=nb.ring.map(T2);path(q);x.fillStyle=C.mapBg;x.fill();x.strokeStyle=C.neigh;x.lineWidth=1;x.stroke();
@@ -2223,42 +2235,62 @@ function drawTx(m,geo,mini,T){
       taken.push(quad(p0.x,p0.y,width(noTxt,nsz,700)+4,nsz+2,0));diag.number.push({map:mapId,p:p0,holes:mainHoles,lines:[noTxt]})}
     // edges dimensioned here: every ring on the plan; the main ring on the small map (as before), which is too small for more
     const E=T.edges.filter(e=>plan||e.main&&!REF).map(e=>{const a=T2(e.a),b=T2(e.b),L=Math.hypot(b.x-a.x,b.y-a.y)||1;return{e,a,b,L,t:{x:(b.x-a.x)/L,y:(b.y-a.y)/L},d:sn(e),ang:upright(Math.atan2(b.y-a.y,b.x-a.x))}});
+    // a large parcel with many edges, some too short on paper for their length label: lengths on the 4 longest edges only, and each
+    // setback value once (on those edges, else on the longest edge having it); an unknown setback is still marked on every edge
+    const lenLbl=g=>`${nE(g.e.len,2)} م`,crowded=E.length>6&&E.some(g=>g.L<width(lenLbl(g),dimFs*.74,600)+8);
+    const shownLen=new Set(crowded?[...E].sort((p,q)=>q.L-p.L).slice(0,4):E),shownSb=new Set(crowded?[]:E);
+    if(crowded){const vals=new Set();[...E].sort((p,q)=>(shownLen.has(q)-shownLen.has(p))||(q.L-p.L)).forEach(g=>{const k=g.e.sb>0.005?nE(g.e.sb,2):null;if(k&&!vals.has(k)){vals.add(k);shownSb.add(g)}})}
+    // a large parcel (under 2 px per metre on paper, i.e. some 160 m across or more): a setback thinner than MINB px is drawn MINB px
+    // wide so that it shows; its value and the area stay true. A smaller parcel keeps every setback to scale
+    const MINB=7,widen=plan&&zone&&s<2,bandPx=g=>Math.max((g.e.sb||0)*s,widen&&g.e.sb>0.005?MINB:0);
+    if(widen){const thin=E.filter(g=>g.e.sb>0.005&&g.e.sb*s<MINB);
+      if(thin.length){x.save();pathAll();x.clip('evenodd');x.lineCap='butt';
+        thin.forEach(g=>{x.beginPath();x.moveTo(g.a.x,g.a.y);x.lineTo(g.b.x,g.b.y);x.lineWidth=2*MINB;x.strokeStyle=BLD.band;x.stroke();
+          line(g.a.x-g.d.x*MINB,g.a.y-g.d.y*MINB,g.b.x-g.d.x*MINB,g.b.y-g.d.y*MINB,BLD.fillS,1)});
+        x.restore();pathAll();x.save();x.setLineDash([6,4]);x.lineWidth=1.4;x.strokeStyle=BLD.edge;x.lineJoin='round';x.stroke();x.restore()}}
     // edge lengths outside the parcel, parallel to the edge (main ring first, largest edges first so they get the best spot);
     // on the small map an extra-ring label that finds no free spot is left out rather than drawn over another
-    [...E].sort((p,q)=>(q.e.main-p.e.main)||(q.L-p.L)).forEach(g=>{const s2=`${nE(g.e.len,2)} م`,cands=[];
+    [...E].filter(g=>shownLen.has(g)).sort((p,q)=>(q.e.main-p.e.main)||(q.L-p.L)).forEach(g=>{const s2=lenLbl(g),cands=[];
       for(const sz of [dimFs,dimFs*.86,dimFs*.74]){const w=width(s2,sz,600)+4,h=sz+2;
         for(const off of [3,3+h,3+2*h])for(const u of [0,.22,-.22,.38,-.38]){const p={x:(g.a.x+g.b.x)/2+g.t.x*g.L*u+g.d.x*(off+h/2),y:(g.a.y+g.b.y)/2+g.t.y*g.L*u+g.d.y*(off+h/2)};
           cands.push({p,sz,q:quad(p.x,p.y,w,h,g.ang)})}}
       const r=place(cands,g.e.main||(plan&&!g.e.hole));if(!r)return;halo(s2,r.p.x,r.p.y,r.sz,600,DIM.len,g.ang);diag.lengths.push({map:mapId,no:g.e.no,text:s2,q:r.q})});
     // setback: double arrow from the boundary to the setback line, value inside the band, or beside it with a leader.
     // An edge without an approved / saved setback gets «ارتداد غير محدد» along its inner side instead of a number.
-    E.forEach(g=>{const sb=g.e.sb;
+    // returns false when a value of a crowded plan found no free spot (it then goes on another edge with the same value)
+    const drawnSb=new Set(),drawSb=g=>{const sb=g.e.sb;if(drawnSb.has(g))return true;
       if(sb===null){const s2='ارتداد غير محدد',cands=[];
         for(const f of [.5,.32,.68,.2,.8])for(const sz of [dimFs*.85,dimFs*.72]){const h=sz+2,p={x:g.a.x+(g.b.x-g.a.x)*f-g.d.x*(h/2+3),y:g.a.y+(g.b.y-g.a.y)*f-g.d.y*(h/2+3)};cands.push({p,sz,q:quad(p.x,p.y,width(s2,sz,600)+4,h,g.ang)})}
         const r=place(cands,plan);if(r){halo(s2,r.p.x,r.p.y,r.sz,600,'#a5442f',g.ang,'rtl');diag.missing.push({map:mapId,no:g.e.no,p:r.p})}return}
-      if(!(sb>0.005))return;const band=sb*s,inw={x:-g.d.x,y:-g.d.y},s2=`${nE(sb,2)} م`,cands=[];
-      for(const f of [.5,.32,.68,.2,.8]){const P0={x:g.a.x+(g.b.x-g.a.x)*f,y:g.a.y+(g.b.y-g.a.y)*f},mid={x:P0.x+inw.x*band/2,y:P0.y+inw.y*band/2};
+      if(!(sb>0.005)||!shownSb.has(g))return;const band=bandPx(g),inw={x:-g.d.x,y:-g.d.y},s2=`${nE(sb,2)} م`,cands=[];
+      for(const f of crowded?[.5,.32,.68,.2,.8,.12,.88]:[.5,.32,.68,.2,.8]){const P0={x:g.a.x+(g.b.x-g.a.x)*f,y:g.a.y+(g.b.y-g.a.y)*f},mid={x:P0.x+inw.x*band/2,y:P0.y+inw.y*band/2};
         for(const sz of [dimFs*.95,dimFs*.82,dimFs*.7]){const w=width(s2,sz,600)+4,h=sz+2,fitsIn=band>=h+1;
           for(const side of [1,-1]){const along=side*(w/2+4);
             if(fitsIn)cands.push({P0,mid,sz,lead:false,p:{x:mid.x+g.t.x*along,y:mid.y+g.t.y*along}});
             else for(const k of [band+4+h/2,band+6+h*1.5]){const p={x:P0.x+inw.x*k+g.t.x*along,y:P0.y+inw.y*k+g.t.y*along};cands.push({P0,mid,sz,lead:true,p})}}}}
       cands.forEach(cd=>cd.q=quad(cd.p.x,cd.p.y,width(s2,cd.sz,600)+4,cd.sz+2,g.ang));
-      const r=place(cands,g.e.main||plan);if(!r)return;const P1={x:r.P0.x+inw.x*band,y:r.P0.y+inw.y*band},hs=Math.min(5,Math.max(2.6,band/3.2));
+      // a crowded plan: a value that finds no free spot goes on the next edge with the same value instead of over another label
+      const r=place(cands,!crowded&&(g.e.main||plan));if(!r)return false;const P1={x:r.P0.x+inw.x*band,y:r.P0.y+inw.y*band},hs=Math.min(5,Math.max(2.6,band/3.2));
       x.lineWidth=.9;x.strokeStyle=DIM.sb;
       if(band>=hs*2.4){line(r.P0.x,r.P0.y,P1.x,P1.y,DIM.sb,.9);arrowHead(r.P0,g.d,hs,DIM.sb);arrowHead(P1,inw,hs,DIM.sb)}
       else{const o=hs*2.2;line(r.P0.x+g.d.x*o,r.P0.y+g.d.y*o,P1.x+inw.x*o,P1.y+inw.y*o,DIM.sb,.9);arrowHead(r.P0,inw,hs,DIM.sb);arrowHead(P1,g.d,hs,DIM.sb)}
       if(r.lead){const tip={x:r.p.x+g.d.x*(r.sz/2+1),y:r.p.y+g.d.y*(r.sz/2+1)};line(r.mid.x,r.mid.y,tip.x,tip.y,DIM.sb,.7);x.beginPath();x.arc(r.mid.x,r.mid.y,1.3,0,Math.PI*2);x.fillStyle=DIM.sb;x.fill()}
-      halo(s2,r.p.x,r.p.y,r.sz,600,DIM.sb,g.ang);diag.setbacks.push({map:mapId,no:g.e.no,sb,text:s2,P0:r.P0,P1,a:g.a,b:g.b,d:g.d,scale:s})});
+      halo(s2,r.p.x,r.p.y,r.sz,600,DIM.sb,g.ang);diag.setbacks.push({map:mapId,no:g.e.no,sb,text:s2,P0:r.P0,P1,a:g.a,b:g.b,d:g.d,scale:s});drawnSb.add(g);return true};
+    E.forEach(g=>{if(drawSb(g)!==false||!crowded)return;
+      for(const o of [...E].sort((p,q)=>q.L-p.L))if(!shownSb.has(o)&&o.e.sb>0.005&&nE(o.e.sb,2)===nE(g.e.sb,2)){shownSb.add(o);if(drawSb(o)!==false)break}});
     // street names last, each inside its own road band and within its own frontage (a corner parcel's names never slide
     // into the crossing street); a street edge without a name reads «غير محدد»
-    labels.forEach(({e,a,b,L,t,d})=>{const nm=e.name,s2=nm?(e.width>0&&!/\d\s*م/.test(nm)?`${nm} (عرض ${nE(e.width,2)} م)`:nm):'غير محدد',ang=upright(Math.atan2(t.y,t.x));
+    // a name already written on this map (a street met by two separate frontages) is repeated only where it finds a free spot
+    const named=new Set();
+    [...labels].sort((p,q)=>(!!q.e.name-!!p.e.name)||(q.L-p.L)).forEach(({e,a,b,L,t,d})=>{const nm=e.name,s2=nm?(e.width>0&&!/\d\s*م/.test(nm)?`${nm} (عرض ${nE(e.width,2)} م)`:nm):'غير محدد',ang=upright(Math.atan2(t.y,t.x));
       let sz=fit(s2,fs,L*.94,500);if(sz<fs*.6)sz=fit(s2,fs*.6,Math.min(R.w*.8,L+roadW*2),500);
       const w=width(s2,sz,500)+4,half=Math.max(0,(L-w)/(2*L)),cands=[];
       // across the band: just beyond the edge-length label first, then the middle of the band
       const vOut=Math.min(3+(dimFs+2)+2+sz*.45,roadW-sz*.45-1);
       for(const v of [vOut,roadW/2]){const base={x:(a.x+b.x)/2+d.x*v,y:(a.y+b.y)/2+d.y*v};
         for(let j=0;j<=24;j++){const u=(j%2?1:-1)*Math.ceil(j/2)/12*half,p={x:base.x+t.x*L*u,y:base.y+t.y*L*u};cands.push({p,q:quad(p.x,p.y,w,sz*.9,ang)})}}
-      const r=place(cands);text(s2,r.p.x,r.p.y,sz,500,nm?C.green:'#a5442f','center',ang);diag.streets.push({map:mapId,no:e.no,name:nm,text:s2,p:r.p,a,b,d,roadW,w,q:r.q})});
+      // every street name is written once on each map; a repeat, and «غير محدد» on the small map, only where it finds a free spot
+      const r=place(cands,plan?!(nm&&named.has(s2)):!!nm&&!named.has(s2));if(!r)return;if(nm)named.add(s2);text(s2,r.p.x,r.p.y,sz,500,nm?C.green:'#a5442f','center',ang);diag.streets.push({map:mapId,no:e.no,name:nm,text:s2,p:r.p,a,b,d,roadW,w,q:r.q})});
     x.restore()}
   // the floating card covers the left of the top map, so labels keep out of it
   drawMap({x:5,y:82,w:650,h:293},{x:410,y:160,w:120,h:140},26,15,13,1.6,8.6,[{x:10,y:120},{x:345,y:120},{x:345,y:380},{x:10,y:380}]);
@@ -2315,12 +2347,12 @@ function drawTx(m,geo,mini,T){
     const cap=String(tx.cap||'').split('\n').filter(Boolean);const info=[primary?primary.name:'',txVal(tx.district,gis.district,locParts[1]),parcelNo?`رقم القطعة (${parcelNo})`:''].filter(Boolean).concat(cap).slice(0,4);
     info.forEach((s2,i)=>text(s2,B.x+B.w/2,B.y+B.h/2+(i-(info.length-1)/2)*12,fit(s2,9.5,B.w-2*q-24,600),600,C.dark,'center'))}
   else if(barH)slot({x:PF.x,y:PF.y+PF.h-barH,w:PF.w,h:barH},'مكان صورة الباركود / QR الجاهزة',11);
-  const ph={x:PF.x,y:PF.y,w:PF.w,h:PF.h-barH};
-  if(ph.h>4){if(TXIMG&&!barH){const iw=TXIMG.naturalWidth,ih=TXIMG.naturalHeight,k2=Math.min(PF.w/iw,PF.h/ih),dw=iw*k2,dh=ih*k2;x.fillStyle='#fff';x.fillRect(PF.x,PF.y,PF.w,PF.h);
-      // the whole photo, nothing cropped (it may carry its own QR strip at the bottom); centred, sitting on the frame's bottom edge
-      x.drawImage(TXIMG,PF.x+(PF.w-dw)/2,PF.y+PF.h-dh,dw,dh)}
+  const ph={x:PF.x,y:PF.y,w:PF.w,h:PF.h-barH};let FR=PF;
+  if(ph.h>4){if(TXIMG&&!barH){const iw=TXIMG.naturalWidth,ih=TXIMG.naturalHeight,k2=Math.min(PF.w/iw,PF.h/ih),dw=iw*k2,dh=ih*k2;
+      // the whole photo, nothing cropped (it may carry its own QR strip at the bottom); the frame fits the photo, under the heading
+      FR={x:PF.x+(PF.w-dw)/2,y:PF.y,w:dw,h:dh};x.drawImage(TXIMG,FR.x,FR.y,FR.w,FR.h)}
     else if(TXIMG)cover(TXIMG,ph);else slot({x:ph.x,y:ph.y,w:ph.w,h:ph.h-(bar?0:4)},'صورة التوثيق الفوتوغرافي',13)}
-  x.strokeStyle='#cfd3d0';x.lineWidth=1;x.strokeRect(PF.x,PF.y,PF.w,PF.h);
+  x.strokeStyle='#cfd3d0';x.lineWidth=1;x.strokeRect(FR.x,FR.y,FR.w,FR.h);
 
   // results strip under the card: the six figures computed independently, approval status, reference and the plan's colour key
   if(Z&&!REF){const SB={x:5,y:765,w:1310,h:130},MS=ZR.MISSING,a=v=>`${nE(Math.round(v*100)/100,2)} م‎²`,zt=ZR.texts(Z,(v,d=2)=>nE(v,d),'%'),R0=Z.regs;
@@ -2372,6 +2404,16 @@ function txNeighbours(m){const out=[];if(!Array.isArray(PARCELS)||PARCELS.length
     if(!q.length||q.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)))continue;const c=centroid(q);
     if(Math.hypot(c.x-c0.x,c.y-c0.y)>R)continue;if(Math.hypot(c.x-c0.x,c.y-c0.y)<0.5&&Math.abs(Math.abs(polyArea(q))-m.plotArea)<m.plotArea*0.02)continue;
     out.push({ring:q,no:pc.no||''})}return out}
+// street edges grouped into runs of consecutive edges of the same ring, in ring order (a run may wrap past the ring's first vertex):
+// a curved or broken frontage is one street, drawn as one band that follows it
+function txStreetRuns(streets,m){const rings=new Map();
+  streets.forEach(e=>{if(e.hole)return;const k=e.main?'main':e.R;if(!rings.has(k))rings.set(k,[]);rings.get(k).push(e)});
+  const runs=[];
+  for(const [k,list] of rings){const n=k==='main'?m.P.length:k.E.length,es=list.slice().sort((a,b)=>a.i-b.i),out=[];
+    es.forEach(e=>{const last=out.at(-1);if(last&&last.at(-1).i===e.i-1)last.push(e);else out.push([e])});
+    if(out.length>1&&out[0][0].i===0&&out.at(-1).at(-1).i===n-1)out[0]=out.pop().concat(out[0]);
+    runs.push(...out)}
+  return runs}
 
 /* image slots for the transaction sheet: logo (top right) and the ready-made barcode/QR card (under the photo) */
 const TXSLOT={logo:{img:null,data:null,store:'gis-parcel-planner-tx-logo-v1',max:1400,info:'#txLogoInfo',empty:'لا يوجد لوجو؛ يظهر مكانه إطار فارغ في النموذج.'},
@@ -2463,7 +2505,7 @@ async function ppSetLayer(set,note){PP_SET=set;PP_FOR='';PP_CANDS=[];ppRender();
 // the folder chosen may be the .gdb itself or a folder holding it (filegdb.js); a projected point layer is converted like parcels
 async function ppReadGdb(files){const set=await PhotoPoints.pointsFromGdb(FileGDB.folderSource(files),{toWgs:gdbToWgs});set.fromGdb=true;return set}
 // (x, y) of a layer with this WKT → {lat, lon}, or null when its system is not supported (geographic, or UTM on WGS 84 / KSA-GRF17)
-function gdbToWgs(wkt){const p=prjInfo(wkt);if(p?.kind==='geo')return(x,y)=>({lat:y,lon:x});if(p?.kind==='utm'&&p.datum==='WGS84')return(x,y)=>utm2ll(x,y,p.zone);return null}
+function gdbToWgs(wkt){const p=prjInfo(wkt);if(p?.kind==='geo')return(x,y)=>({lat:y,lon:x});if(p?.kind==='utm'&&p.datum==='WGS84')return(x,y)=>utm2ll(x,y,p.zone);if(p?.kind==='merc')return merc2ll;return null}
 async function ppReadFile(f){
   if(/\.zip$/i.test(f.name)){if(!window.JSZip)throw new Error('مكتبة فك الضغط لم تُحمَّل.');const z=await JSZip.loadAsync(f),files=Object.values(z.files).filter(x=>!x.dir&&!/__MACOSX/.test(x.name));
     const shp=files.find(x=>/\.shp$/i.test(x.name));if(!shp)throw new Error('لم أجد ملف ‎.shp‎ داخل الـ ZIP.');const base=shp.name.replace(/\.shp$/i,''),get=ext=>files.find(x=>x.name.toLowerCase()===(base+ext).toLowerCase());
@@ -2636,9 +2678,15 @@ function parseDBF(buf,cpg){const u=new Uint8Array(buf),dv=new DataView(buf),n=dv
 // centimetres, far below the accuracy of a site plan: it is read as WGS 84
 function prjInfo(t){if(!t)return null;const datum=/WGS[_ ]?(19)?84|WGS_1984|Saudi_Arabia_Geodetic_Reference_Frame_2017|KSA[-_ ]?GRF17/i.test(t)?'WGS84':((t.match(/DATUM\["([^"]+)"/i)||[])[1]||'');
   if(!/PROJCS/i.test(t))return{kind:'geo',datum};
+  if(/Mercator_Auxiliary_Sphere|Pseudo[_ ]Mercator|Web[_ ]Mercator|"EPSG"\s*,\s*"?3857/i.test(t))return{kind:'merc',datum:'WGS84'};
   let z=t.match(/UTM[_ ]?zone[_ ]?(\d{1,2})\s*N/i)||t.match(/UTM[^"]*?(\d{1,2})N/i);
   if(!z){const cm=t.match(/Central_Meridian"\s*,\s*(-?[\d.]+)/i),sf=t.match(/Scale_Factor"\s*,\s*([\d.]+)/i);if(cm&&sf&&Math.abs(+sf[1]-0.9996)<1e-6)z=[0,Math.round((+cm[1]+183)/6)]}
   return z?{kind:'utm',zone:+z[1],datum}:{kind:'unknown',datum}}
+// The coordinates a parcel layer is kept in. Web Mercator metres are stretched by 1/cos(latitude) (about 7 % in Makkah), so they
+// are never used as lengths or areas: such a layer is converted to geographic degrees (WGS 84) when it is imported.
+function parcelInput(prj){if(prj?.kind!=='merc')return{prj,pt:p=>({x:p.x,y:p.y})};
+  return{prj:{kind:'geo',datum:'WGS84',from:'merc'},pt:p=>{const g=merc2ll(p.x,p.y);return{x:g.lon,y:g.lat}}}}
+function prjLabel(prj){return!prj?'لا يوجد ملف PRJ':prj.kind==='utm'?`الإسقاط: UTM نطاق ${prj.zone} شمال`:prj.from==='merc'?'الإسقاط: Web Mercator (حُوِّل إلى إحداثيات جغرافية)':prj.kind==='geo'?'الإسقاط: إحداثيات جغرافية (درجات)':'إسقاط غير معروف'}
 /* transaction-sheet fallbacks read from the imported layer's attribute table (first matching column) */
 const GIS_NO_RE=/parcel|plot|qataa|land_?no|pl_?no|^no$|^name$|قطعة|قطعه/i,GIS_NO_NOT=/plan|مخطط|use|استخدام|area|مساح|street|شارع/i;
 // parcel-number column: a known number field first (PARCEL_NUM, PARCEL_NO, PLOT_NO, رقم القطعة … — parcel-fields.js), then any parcel column
@@ -2723,10 +2771,10 @@ async function importFile(f){if(CUR_PC)await saveMainParcelSnapshot(CUR_PC);cons
       for(const s0 of files.filter(x=>/\.shp$/i.test(x.name))){const t=shpType(await s0.async('arraybuffer'));if([3,13,23].includes(t))roadNote+=await importRoadShp(files,s0,f);else if(!shp&&[5,15,25].includes(t))shp=s0}
       if(shp){const base=shp.name.replace(/\.shp$/i,''),get=ext=>files.find(x=>x.name.toLowerCase()===(base+ext).toLowerCase());
         const geoms=parseSHP(await shp.async('arraybuffer'));const dbfF=get('.dbf'),prjF=get('.prj'),cpgF=get('.cpg');
-        const rows=dbfF?parseDBF(await dbfF.async('arraybuffer'),cpgF?await cpgF.async('string'):''):[];const prj=prjF?prjInfo(await prjF.async('string')):null;
-        geoms.forEach((g,i)=>{if(!g)return;const rings=g.map(r=>r.map(p=>({x:p.x,y:p.y}))),ring=largest(rings);if(ring)list.push({label:pickLabel(rows[i],list.length),ring,rings,geometry:{type:'Polygon',coordinates:rings.map(r=>r.map(p=>[p.x,p.y]))},sourceId:rows[i]?.OBJECTID||rows[i]?.PARCEL_ID||'',prj,attrs:rows[i]||{}})});
+        const rows=dbfF?parseDBF(await dbfF.async('arraybuffer'),cpgF?await cpgF.async('string'):''):[];const{prj,pt}=parcelInput(prjF?prjInfo(await prjF.async('string')):null);
+        geoms.forEach((g,i)=>{if(!g)return;const rings=g.map(r=>r.map(pt)),ring=largest(rings);if(ring)list.push({label:pickLabel(rows[i],list.length),ring,rings,geometry:{type:'Polygon',coordinates:rings.map(r=>r.map(p=>[p.x,p.y]))},sourceId:rows[i]?.OBJECTID||rows[i]?.PARCEL_ID||'',prj,attrs:rows[i]||{}})});
         if(!list.length)throw new Error('ملف SHP لا يحتوي مضلعات.');
-        info=prj?(prj.kind==='utm'?`الإسقاط: UTM نطاق ${prj.zone} شمال`:prj.kind==='geo'?'الإسقاط: إحداثيات جغرافية (درجات)':'إسقاط غير معروف'):'لا يوجد ملف PRJ';
+        info=prjLabel(prj);
         if(prj&&prj.datum&&prj.datum!=='WGS84')info+=` · المرجع ${prj.datum}: قد تظهر إزاحة عن الصورة الفضائية (حتى ٢٠٠م مع عين العبد).`}
       else if(kml){list=parseKML(await kml.async('string'));info='ملف KML'}
       else if(roadNote){roadsOnlyDone(f,roadNote);return}
@@ -2860,6 +2908,7 @@ function roadWidthOf(rd){return GEO?GEO.parseWidth(rd?.properties?.[ROAD_FIELDS.
 function roadConverter(prj,probe){const kind=prj?.kind||(probe&&Math.abs(probe.x)<=180&&Math.abs(probe.y)<=90?'geo':'');
   if(kind==='geo')return p=>[+p.x,+p.y];
   if(kind==='utm'&&prj.datum==='WGS84')return p=>{const ll=utm2ll(+p.x,+p.y,prj.zone);return[ll.lon,ll.lat]};
+  if(kind==='merc')return p=>{const ll=merc2ll(+p.x,+p.y);return[ll.lon,ll.lat]};
   throw new Error('إسقاط طبقة الشوارع غير موثّق أو غير مدعوم (المطلوب WGS84 أو UTM على WGS84 مع ملف PRJ).')}
 async function importRoadShp(files,shp,f){
   try{const base=shp.name.replace(/\.shp$/i,''),get=ext=>files.find(x=>x.name.toLowerCase()===(base+ext).toLowerCase());
