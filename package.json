@@ -11,7 +11,7 @@
     "fixtures": "node tests/generate_fixtures.js"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
   },
   "devDependencies": {
     "jszip": "3.10.1",

@@ -251,7 +251,7 @@ GIS Parcel Planner Final
 
 الاختبارات
 ----------
-التشغيل الموحد (Node 18 أو أحدث، ومتصفح Chrome/Chromium):
+التشغيل الموحد (Node 20 أو أحدث، وهو ما تتطلبه Playwright، ومتصفح Chrome/Chromium):
   npm ci                               ← يثبّت مكتبات الاختبار المثبّتة في package-lock.json (playwright-core وpolygon-clipping وjszip)
   npm test                             ← يشغّل كل الاختبارات بالترتيب ويطبع PASS/FAIL لكل ملف (npm run test:unit أو test:e2e لجزء منها)
   CHROME_PATH=<مسار المتصفح>            ← إذا لم يُعثر على المتصفح تلقائيًا
