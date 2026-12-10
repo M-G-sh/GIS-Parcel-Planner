@@ -66,7 +66,8 @@ function boxesOverlap(A,B){for(const P of [A,B])for(let i=0;i<4;i++){const a=P[i
 const inRing=(p,R)=>{let c=false;for(let i=0,j=R.length-1;i<R.length;j=i++){const a=R[i],b=R[j];if((a.y>p.y)!==(b.y>p.y)&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)c=!c}return c};
 // no street name overlaps an edge-length label, and the parcel number is never on a hole
 function checkLabels(f,msg){for(const s of f.diag.streets)for(const l of f.diag.lengths.filter(x=>x.map===s.map))assert.ok(!boxesOverlap(s.q,l.q),`${msg}: ${s.map} name of ض${s.no} clear of the length of ض${l.no}`);
-  for(const n of f.diag.number)assert.ok(!n.holes.some(h=>inRing(n.p,h)),`${msg}: ${n.map} parcel number not on a hole`)}
+  for(const n of f.diag.number)assert.ok(!n.holes.some(h=>inRing(n.p,h)),`${msg}: ${n.map} parcel number not on a hole`);
+  assert.ok(!f.diag.note,`${msg}: drawn to scale, so no «widened setback» note`)}
 const inBand=(p,s)=>{const v=(p.x-s.a.x)*s.d.x+(p.y-s.a.y)*s.d.y;return v>0&&v<=s.roadW};
 function checkArrows(f,want,msg){for(const map of ['top','plan']){const got=f.diag.setbacks.filter(s=>s.map===map);
     for(const [no,sb] of Object.entries(want)){if(map==='top'&&!f.edges.find(e=>e.no===+no).main)continue;const s=got.find(x=>x.no===+no);assert.ok(s,`${msg}: ${map} map has the setback arrow of edge ${no}`);

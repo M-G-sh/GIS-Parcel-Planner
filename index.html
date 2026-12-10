@@ -506,8 +506,8 @@ table.zr-t{border-collapse:collapse;width:100%;font-size:12px;background:var(--p
         <div class="row wide"><label for="planTitle">عنوان الرسم</label><input id="planTitle" type="text" data-k="sheet.planTitle"></div>
         <div class="sub">جدول البيانات</div>
         <div class="row2">
-          <div><label for="tOff">اسم المكتب</label><input id="tOff" type="text" data-k="tb.office"></div>
-          <div><label for="tOffS">وصف المكتب</label><input id="tOffS" type="text" data-k="tb.officeSub"></div>
+          <div><label for="tOff">اسم المكتب</label><input id="tOff" type="text" data-k="tb.office" placeholder="اكتب اسم المكتب أو الجهة"></div>
+          <div><label for="tOffS">وصف المكتب</label><input id="tOffS" type="text" data-k="tb.officeSub" placeholder="اختياري"></div>
         </div>
         <div class="row wide"><label for="tProj">المشروع</label><input id="tProj" type="text" data-k="tb.project"></div>
         <div class="row wide"><label for="tTitle">عنوان اللوحة</label><input id="tTitle" type="text" data-k="tb.title"></div>
@@ -745,7 +745,7 @@ function defaults(){
     housing:true,housingArea:320,parkRatio:12,stallW:2.5,stallL:5.5,aisle:6,buf:6,parkLimit:false,parkEdge:-1,parkZone:'mosque',mosque:null,house:null,layout:null,geom:null,
     img:{src:'esri',maxZ:19,show:true,drag:false,opacity:0.9,widthM:600,rot:0,cx:0,cy:0},
     sheet:{paper:'A1',orient:'landscape',scale:'auto',vr:-55,panX:0,panY:0,legend:true,table:true,dims:true,notes:true,coords:true,zoning:true,digits:'arab',planTitle:'المخطط العام للموقع'},
-    tb:{office:'Drconsultancy',officeSub:'استشارات هندسية',project:'',client:'',location:'',title:'المخطط العام — توزيع الموقع',no:'A-01',rev:'0',date:today(),drawn:'',checked:'',
+    tb:{office:'',officeSub:'',project:'',client:'',location:'',title:'المخطط العام — توزيع الموقع',no:'A-01',rev:'0',date:today(),drawn:'',checked:'',
       notes:'الأبعاد بالمتر.\nاتجاه القبلة محسوب من إحداثيات الموقع على الشمال الحقيقي.\nالمخطط مبدئي للدراسة ويخضع لاشتراطات الجهات المختصة.'},
     exp:{dpi:200,coords:'utm',dxfLang:'ar'},bld:{title:'',maxRatio:''},
     tx:{style:'ref',photoAt:'',parcelNo:'',planNo:'',authority:'',floorDesc:'',loc:'',bType:'',floors:'',height:'',ratio:'',upRatio:'',zGis:{},far:'',parkPct:'',
@@ -2248,6 +2248,10 @@ function drawTx(m,geo,mini,T){
         thin.forEach(g=>{x.beginPath();x.moveTo(g.a.x,g.a.y);x.lineTo(g.b.x,g.b.y);x.lineWidth=2*MINB;x.strokeStyle=BLD.band;x.stroke();
           line(g.a.x-g.d.x*MINB,g.a.y-g.d.y*MINB,g.b.x-g.d.x*MINB,g.b.y-g.d.y*MINB,BLD.fillS,1)});
         x.restore();pathAll();x.save();x.setLineDash([6,4]);x.lineWidth=1.4;x.strokeStyle=BLD.edge;x.lineJoin='round';x.stroke();x.restore()}}
+    // a widened band is not to scale: a note at the foot of the plan says so (its place is kept now so no label covers it)
+    const sbNote=widen&&E.some(g=>g.e.sb>0.005&&g.e.sb*s<MINB)?'شريط الارتداد مكبَّر للوضوح وليس بمقياس الرسم؛ المعتمد هو القيم المكتوبة':null,
+      noteSz=sbNote?fit(sbNote,9,R.w-16,500):0,noteP={x:R.x+R.w/2,y:R.y+R.h-noteSz/2-6};
+    if(sbNote)taken.push(quad(noteP.x,noteP.y,width(sbNote,noteSz,500)+10,noteSz+6,0));
     // edge lengths outside the parcel, parallel to the edge (main ring first, largest edges first so they get the best spot);
     // on the small map an extra-ring label that finds no free spot is left out rather than drawn over another
     [...E].filter(g=>shownLen.has(g)).sort((p,q)=>(q.e.main-p.e.main)||(q.L-p.L)).forEach(g=>{const s2=lenLbl(g),cands=[];
@@ -2291,6 +2295,8 @@ function drawTx(m,geo,mini,T){
         for(let j=0;j<=24;j++){const u=(j%2?1:-1)*Math.ceil(j/2)/12*half,p={x:base.x+t.x*L*u,y:base.y+t.y*L*u};cands.push({p,q:quad(p.x,p.y,w,sz*.9,ang)})}}
       // every street name is written once on each map; a repeat, and «غير محدد» on the small map, only where it finds a free spot
       const r=place(cands,plan?!(nm&&named.has(s2)):!!nm&&!named.has(s2));if(!r)return;if(nm)named.add(s2);text(s2,r.p.x,r.p.y,sz,500,nm?C.green:'#a5442f','center',ang);diag.streets.push({map:mapId,no:e.no,name:nm,text:s2,p:r.p,a,b,d,roadW,w,q:r.q})});
+    if(sbNote){const w=width(sbNote,noteSz,500)+10;x.fillStyle='rgba(255,255,255,.92)';x.fillRect(noteP.x-w/2,noteP.y-noteSz/2-3,w,noteSz+6);
+      text(sbNote,noteP.x,noteP.y,noteSz,500,'#8a5a1c','center');diag.note={map:mapId,text:sbNote,p:noteP}}
     x.restore()}
   // the floating card covers the left of the top map, so labels keep out of it
   drawMap({x:5,y:82,w:650,h:293},{x:410,y:160,w:120,h:140},26,15,13,1.6,8.6,[{x:10,y:120},{x:345,y:120},{x:345,y:380},{x:10,y:380}]);
@@ -2686,7 +2692,7 @@ function prjInfo(t){if(!t)return null;const datum=/WGS[_ ]?(19)?84|WGS_1984|Saud
 // are never used as lengths or areas: such a layer is converted to geographic degrees (WGS 84) when it is imported.
 function parcelInput(prj){if(prj?.kind!=='merc')return{prj,pt:p=>({x:p.x,y:p.y})};
   return{prj:{kind:'geo',datum:'WGS84',from:'merc'},pt:p=>{const g=merc2ll(p.x,p.y);return{x:g.lon,y:g.lat}}}}
-function prjLabel(prj){return!prj?'لا يوجد ملف PRJ':prj.kind==='utm'?`الإسقاط: UTM نطاق ${prj.zone} شمال`:prj.from==='merc'?'الإسقاط: Web Mercator (حُوِّل إلى إحداثيات جغرافية)':prj.kind==='geo'?'الإسقاط: إحداثيات جغرافية (درجات)':'إسقاط غير معروف'}
+function prjLabel(prj){return!prj?'لا يوجد ملف PRJ':prj.kind==='utm'?`الإسقاط: UTM نطاق ${prj.zone} شمال`:prj.from==='merc'?'الإسقاط: Web Mercator (حُوِّل إلى إحداثيات جغرافية). تنبيه: قيمة Shape_Area في الطبقة محسوبة على مستوى Web Mercator المسطّح فهي أكبر من المساحة الحقيقية (نحو ١٦٪ عند مكة)؛ المساحة التي يعرضها البرنامج محسوبة على سطح الأرض':prj.kind==='geo'?'الإسقاط: إحداثيات جغرافية (درجات)':'إسقاط غير معروف'}
 /* transaction-sheet fallbacks read from the imported layer's attribute table (first matching column) */
 const GIS_NO_RE=/parcel|plot|qataa|land_?no|pl_?no|^no$|^name$|قطعة|قطعه/i,GIS_NO_NOT=/plan|مخطط|use|استخدام|area|مساح|street|شارع/i;
 // parcel-number column: a known number field first (PARCEL_NUM, PARCEL_NO, PLOT_NO, رقم القطعة … — parcel-fields.js), then any parcel column

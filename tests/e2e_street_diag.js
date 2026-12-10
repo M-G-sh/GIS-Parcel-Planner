@@ -105,7 +105,10 @@ const VERTS=`S.verts.map(v=>({role:v.role,sb:v.sb,name:v.name,pick:v.streetPick?
     if(zip&&fs.existsSync(zip)){console.log('road test.zip');
       await page.evaluate(()=>new Promise(r=>{localStorage.clear();const q=indexedDB.deleteDatabase('gis-parcel-planner-final');q.onsuccess=q.onerror=q.onblocked=()=>r()}));
       await page.goto(base+'index.html');await page.waitForFunction(()=>typeof compute==='function'&&window.polygonClipping);
-      await page.setInputFiles('#parcelFile',zip);await page.waitForFunction(()=>CUR_PC&&ROADS.length>0&&PARCELS.some(p=>p.no==='101/5'),null,{timeout:30000});
+      await page.setInputFiles('#parcelFile',zip);await page.waitForFunction(()=>CUR_PC&&PARCELS.length>0,null,{timeout:30000}).catch(()=>{});
+      // the checks below are written for one particular test file (parcels 101/5, 100, 21, 122, 118, 91 with their streets)
+      assert.ok(await page.evaluate(()=>!!CUR_PC&&ROADS.length>0&&['101/5','100','21'].every(n=>PARCELS.some(p=>p.no===n))),
+        'ROAD_TEST_ZIP is not the expected road test file: it must hold parcels 101/5, 100 and 21 with a street layer');
       const which=no=>page.evaluate(n=>{const pc=PARCELS.find(p=>p.no===n),r=pcWgs(pc);let best=null;r.forEach((_,i)=>{const d=diagnoseEdge(r,i,pc),x=d&&d.rows[0];if(x&&(!best||x.dMin<best.dMin))best={i,dMin:x.dMin,dist:x.dist,why:x.why.map(w=>w.k),ok:x.ok}});return best},no);
       const a=await which('101/5'),b=await which('100'),c=await which('21');
       assert.ok(a.dMin<1&&a.why.includes('overlap')&&!a.ok,'101/5: line on its boundary beside only part of the edge → overlap');
