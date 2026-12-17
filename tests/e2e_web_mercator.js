@@ -89,12 +89,13 @@ function shapefile(){
     const tf=await page.evaluate(async()=>{S.verts.forEach((v,i)=>Object.assign(v,[1,2,3,8].includes(i)?{role:'front',name:'شارع الاختبار',sb:6,sbSrc:'user'}:{role:i===0||i===11?'rear':'side',sb:i===0||i===11?2.5:3,sbSrc:'user'}));structural();
       closeBld();await txOpen(false);await new Promise(r=>setTimeout(r,800));const d=BLD_OUT.diag,m=compute();
       return{lens:d.lengths.filter(l=>l.map==='plan').map(l=>l.text),all:m.edges.map(e=>`${nE(e.len,2)} م`),longest:m.edges.map(e=>e.len).sort((p,q)=>q-p).slice(0,4).map(v=>`${nE(v,2)} م`),
-        sbs:d.setbacks.filter(l=>l.map==='plan').map(l=>({t:l.text,px:Math.hypot(l.P1.x-l.P0.x,l.P1.y-l.P0.y)})),names:d.streets.filter(l=>l.map==='plan').length,note:d.note}});
+        sbs:d.setbacks.filter(l=>l.map==='plan').map(l=>({t:l.text,px:Math.hypot(l.P1.x-l.P0.x,l.P1.y-l.P0.y)})),names:d.streets.filter(l=>l.map==='plan').length,note:d.note,bands:['top','plan'].map(mp=>d.bands.filter(b=>b.map===mp).map(b=>b.edges))}});
     assert.equal(tf.all.length,12,'12 edges');
     assert.deepEqual(tf.lens.slice().sort(),tf.longest.slice().sort(),'lengths on the 4 longest edges only: '+tf.lens);
     assert.deepEqual(tf.sbs.map(x=>x.t).sort(),['2.5 م','3 م','6 م'],'each setback value once: '+JSON.stringify(tf.sbs));
     assert.ok(tf.sbs.every(x=>x.px>=6.9),'setback bands widened: '+JSON.stringify(tf.sbs));
     assert.ok(tf.note&&tf.note.map==='plan'&&/مكبَّر للوضوح/.test(tf.note.text)&&/القيم المكتوبة/.test(tf.note.text),'the widened bands are noted on the plan: '+JSON.stringify(tf.note));
+    for(const b of tf.bands)assert.deepEqual(b,[[2,3,4],[9]],'one street: its curved frontage ض2–ض4 (turns of about 20°) is one band, ض9 its own: '+JSON.stringify(tf.bands));
     assert.ok(tf.names>=1&&tf.names<=2,'the street name once per run of street edges, the second only where there is room');
     log(`its form: lengths ${tf.lens.join(' · ')}; setbacks ${tf.sbs.map(x=>x.t).join(' · ')} drawn ≥ ${Math.min(...tf.sbs.map(x=>x.px)).toFixed(1)} px wide; ${tf.names} street name(s)`);
 

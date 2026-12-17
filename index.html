@@ -2036,7 +2036,7 @@ function drawTx(m,geo,mini,T){
   // T = per-edge street names and setbacks (txData); its geometry carries those setbacks, so the drawing, the cards and the
   // buildable area always agree. Without T it is resolved here from the cached Street Tools record of the current parcel.
   // ZS = zoning requirements with the same setbacks (T): six figures in the results strip and the coverage distribution on the plan
-  T=T||txData(m);const ZS=zrState(m,T),Z=ZS?ZS.Z:null;m=T.m;geo=T.geo;const diag={streets:[],setbacks:[],missing:[],lengths:[],number:[],dist:null};
+  T=T||txData(m);const ZS=zrState(m,T),Z=ZS?ZS.Z:null;m=T.m;geo=T.geo;const diag={streets:[],setbacks:[],missing:[],lengths:[],number:[],bands:[],dist:null};
   const REF=S.tx.style!=='full',W=1800,H=REF?1000:1210,pr=2,canvas=document.createElement('canvas');canvas.width=W*pr;canvas.height=H*pr;
   const x=canvas.getContext('2d');x.scale(pr,pr);
   const font=(sz,weight=400)=>`${weight} ${sz}px ${FONT}`;
@@ -2176,10 +2176,10 @@ function drawTx(m,geo,mini,T){
     x.save();x.beginPath();x.rect(R.x,R.y,R.w,R.h);x.clip();x.fillStyle=C.mapBg;x.fillRect(R.x,R.y,R.w,R.h);
     const pts=m.P.map(T2),labels=[];
     // a road band outside the street edges, extended past both ends: one straight band for a single street edge (each frontage of
-    // a corner parcel gets its own street); one band following the edges for consecutive street edges (rounded at their joints),
-    // so the bands of a curved frontage never fan out across each other
+    // a corner parcel gets its own street, the bands crossing at the corner); one band following the edges of a run of one street's
+    // frontage (rounded at its joints, see txStreetRuns), so the bands of a curved frontage never fan out across each other
     const EXT=4000,seg=e=>{const a=T2(e.a),b=T2(e.b),L=Math.hypot(b.x-a.x,b.y-a.y)||1;return{e,a,b,L,t:{x:(b.x-a.x)/L,y:(b.y-a.y)/L},d:sn(e)}},off=(p,d)=>({x:p.x+d.x*roadW,y:p.y+d.y*roadW});
-    runs.forEach(run=>{const G=run.map(seg),f=G[0],l=G.at(-1),A0={x:f.a.x-f.t.x*EXT,y:f.a.y-f.t.y*EXT},B0={x:l.b.x+l.t.x*EXT,y:l.b.y+l.t.y*EXT};
+    runs.forEach(run=>{diag.bands.push({map:mapId,edges:run.map(e=>e.no)});const G=run.map(seg),f=G[0],l=G.at(-1),A0={x:f.a.x-f.t.x*EXT,y:f.a.y-f.t.y*EXT},B0={x:l.b.x+l.t.x*EXT,y:l.b.y+l.t.y*EXT};
       const kerb=[off(A0,f.d)];G.forEach(g=>kerb.push(off(g.a,g.d),off(g.b,g.d)));kerb.push(off(B0,l.d));
       x.fillStyle=C.road;path([A0,...G.map(g=>g.a),l.b,B0,...kerb.slice().reverse()]);x.fill();
       for(let k=1;k<G.length;k++){const p=G[k].a;x.beginPath();x.arc(p.x,p.y,roadW,0,2*Math.PI);x.fill()}
@@ -2410,14 +2410,20 @@ function txNeighbours(m){const out=[];if(!Array.isArray(PARCELS)||PARCELS.length
     if(!q.length||q.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)))continue;const c=centroid(q);
     if(Math.hypot(c.x-c0.x,c.y-c0.y)>R)continue;if(Math.hypot(c.x-c0.x,c.y-c0.y)<0.5&&Math.abs(Math.abs(polyArea(q))-m.plotArea)<m.plotArea*0.02)continue;
     out.push({ring:q,no:pc.no||''})}return out}
-// street edges grouped into runs of consecutive edges of the same ring, in ring order (a run may wrap past the ring's first vertex):
-// a curved or broken frontage is one street, drawn as one band that follows it
+// street edges grouped into runs of consecutive edges of the same ring, in ring order (a run may wrap past the ring's first vertex).
+// Two neighbouring edges share a run only when they are one frontage of one street: no two different street names, and a turn of
+// at most TX_RUN_TURN degrees between them. A curved or broken frontage is then drawn as one band that follows it, while a corner
+// between two streets (or a sharp turn) starts a new run, so the two bands cross there like streets at a junction
+const TX_RUN_TURN=35;
+function txSameFrontage(e1,e2){const nm=e=>String(e.name||'').trim().replace(/\s+/g,' '),n1=nm(e1),n2=nm(e2);if(n1&&n2&&n1!==n2)return false;
+  const ux=e1.b.x-e1.a.x,uy=e1.b.y-e1.a.y,vx=e2.b.x-e2.a.x,vy=e2.b.y-e2.a.y,L=Math.hypot(ux,uy)*Math.hypot(vx,vy);
+  return L>0&&Math.acos(clamp((ux*vx+uy*vy)/L,-1,1))/D2R<=TX_RUN_TURN}
 function txStreetRuns(streets,m){const rings=new Map();
   streets.forEach(e=>{if(e.hole)return;const k=e.main?'main':e.R;if(!rings.has(k))rings.set(k,[]);rings.get(k).push(e)});
   const runs=[];
   for(const [k,list] of rings){const n=k==='main'?m.P.length:k.E.length,es=list.slice().sort((a,b)=>a.i-b.i),out=[];
-    es.forEach(e=>{const last=out.at(-1);if(last&&last.at(-1).i===e.i-1)last.push(e);else out.push([e])});
-    if(out.length>1&&out[0][0].i===0&&out.at(-1).at(-1).i===n-1)out[0]=out.pop().concat(out[0]);
+    es.forEach(e=>{const last=out.at(-1),p=last&&last.at(-1);if(p&&p.i===e.i-1&&txSameFrontage(p,e))last.push(e);else out.push([e])});
+    if(out.length>1&&out[0][0].i===0&&out.at(-1).at(-1).i===n-1&&txSameFrontage(out.at(-1).at(-1),out[0][0]))out[0]=out.pop().concat(out[0]);
     runs.push(...out)}
   return runs}
 

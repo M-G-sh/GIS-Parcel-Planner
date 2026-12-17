@@ -69,6 +69,8 @@ function checkLabels(f,msg){for(const s of f.diag.streets)for(const l of f.diag.
   for(const n of f.diag.number)assert.ok(!n.holes.some(h=>inRing(n.p,h)),`${msg}: ${n.map} parcel number not on a hole`);
   assert.ok(!f.diag.note,`${msg}: drawn to scale, so no «widened setback» note`)}
 const inBand=(p,s)=>{const v=(p.x-s.a.x)*s.d.x+(p.y-s.a.y)*s.d.y;return v>0&&v<=s.roadW};
+// the road bands of each map: edge numbers of each band (a band follows one street's frontage; different streets never share one)
+function checkBands(f,want,msg){for(const map of ['top','plan'])assert.deepEqual(f.diag.bands.filter(b=>b.map===map).map(b=>b.edges),want,`${msg} (${map})`)}
 function checkArrows(f,want,msg){for(const map of ['top','plan']){const got=f.diag.setbacks.filter(s=>s.map===map);
     for(const [no,sb] of Object.entries(want)){if(map==='top'&&!f.edges.find(e=>e.no===+no).main)continue;const s=got.find(x=>x.no===+no);assert.ok(s,`${msg}: ${map} map has the setback arrow of edge ${no}`);
       assert.equal(s.text,`${sb} م`,`${msg}: edge ${no} arrow value`);const len=Math.hypot(s.P1.x-s.P0.x,s.P1.y-s.P0.y);near(len,sb*s.scale,1e-6,`${msg}: edge ${no} arrow length = setback × scale`);
@@ -163,7 +165,7 @@ function common(f,no,msg){assert.equal(f.no,no);assert.ok(f.modal,'form open');a
       const a=L.find(x=>x.no===1),b=L.find(x=>x.no===2);assert.equal(a.name,'شارع النور');assert.equal(b.name,'شارع الضياء');
       labelOnFrontage(a,`corner ${map} south`);labelOnFrontage(b,`corner ${map} east`);
       assert.ok(!inBand(a.p,b)&&!inBand(b.p,a),`${map}: neither name sits in the other street's band`)}
-    checkArrows(f,{1:5,2:3,3:2,4:2},'T-CORNER');checkLabels(f,'T-CORNER');assert.ok(!f.partial&&!f.none);assert.ok(f.texts.includes('المساحة القابلة للبناء'));near(f.area,(30-3-2)*(40-5-2),0.05,'T-CORNER area (hand)');near(f.area,st.area.buildable,0.05,'T-CORNER = Street Tools');
+    checkArrows(f,{1:5,2:3,3:2,4:2},'T-CORNER');checkLabels(f,'T-CORNER');checkBands(f,[[1],[2]],'T-CORNER: two streets → two bands crossing at the corner, not one band bent round it');assert.ok(!f.partial&&!f.none);assert.ok(f.texts.includes('المساحة القابلة للبناء'));near(f.area,(30-3-2)*(40-5-2),0.05,'T-CORNER area (hand)');near(f.area,st.area.buildable,0.05,'T-CORNER = Street Tools');
     assert.ok(!f.texts.some(t=>t.includes('شارع الواحة')),'nothing from T-ONE');assert.equal(f.warn.filter(w=>/غير محدد/.test(w)).length,0,'nothing missing');
     await dump(page,'2-T-CORNER');log(`T-CORNER: «شارع النور» on ض1 and «شارع الضياء» on ض2, each in its own band; setbacks 5 / 3 / 2 / 2; area ${f.area.toFixed(2)} m²`);
     await closeForm(page);
@@ -177,7 +179,7 @@ function common(f,no,msg){assert.equal(f.no,no);assert.ok(f.modal,'form open');a
     const fourSb=st.rows.sort((a,b)=>a.no-b.no).map(r=>+r.sb);assert.deepEqual(f.edges.map(e=>e.sb),fourSb);assert.deepEqual(fourSb,[6,4,3,3]);
     for(const map of ['top','plan']){const L=f.diag.streets.filter(x=>x.map===map);assert.equal(L.length,4,`${map}: four names`);
       L.forEach(x=>{assert.equal(x.name,fourNames[x.no-1]);labelOnFrontage(x,`four ${map} ض${x.no}`);L.filter(y=>y!==x).forEach(y=>assert.ok(!inBand(x.p,y),`${map}: ض${x.no} name not in ض${y.no}'s band`))})}
-    checkArrows(f,{1:6,2:4,3:3,4:3},'T-FOUR');checkLabels(f,'T-FOUR');near(f.area,(40-4-3)*(30-6-3),0.05,'T-FOUR area (hand)');near(f.area,st.area.buildable,0.05,'T-FOUR = Street Tools');
+    checkArrows(f,{1:6,2:4,3:3,4:3},'T-FOUR');checkLabels(f,'T-FOUR');checkBands(f,[[1],[2],[3],[4]],'T-FOUR: four streets → four bands');near(f.area,(40-4-3)*(30-6-3),0.05,'T-FOUR area (hand)');near(f.area,st.area.buildable,0.05,'T-FOUR = Street Tools');
     assert.deepEqual(f.cards,{front:'6، 4، 3',rear:'غير محدد',side:'غير محدد'});
     await dump(page,'3-T-FOUR');log(`T-FOUR: four names on their own frontages (${fourNames.join(' / ')}); setbacks ${fourSb.join(' / ')}; area ${f.area.toFixed(2)} m²`);
     await closeForm(page);
