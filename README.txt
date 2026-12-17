@@ -263,7 +263,8 @@ GIS Parcel Planner Final
   npm test                             ← يشغّل كل الاختبارات بالترتيب ويطبع PASS/FAIL لكل ملف (npm run test:unit أو test:e2e لجزء منها)
   CHROME_PATH=<مسار المتصفح>            ← إذا لم يُعثر على المتصفح تلقائيًا
 كل بيانات الاختبار اصطناعية تُنشأ أثناء الاختبار. البيانات الحقيقية لا تُرفع على المستودع أبدًا، ويمكن تجربتها محليًا فقط
-عبر متغيرات البيئة (بدونها يُتخطّى هذا الجزء من الاختبار تلقائيًا):
+عبر متغيرات البيئة (بدونها يُتخطّى هذا الجزء من الاختبار تلقائيًا ويظهر SKIP؛ وإذا ضُبط المتغير على مسار غير صحيح أو درايف غير متصل
+يفشل الاختبار FAIL ويذكر المتغير والمسار، فلا يُحسب اختبار لم يعمل ناجحًا):
   GDB_MASTER=<مجلد .gdb>  PP_GDB=<مجلد .gdb بنقاط صور>  PP_GDBS=<مجلدات .gdb مفصولة بـ ;>
   ROAD_TEST_ZIP=<Shapefile ZIP للشوارع>  MERC_ZIP=<Shapefile ZIP بنظام Web Mercator>  MERC_GDB=<مجلد .gdb بنظام Web Mercator>
 تعمل الاختبارات تلقائيًا على GitHub Actions مع كل Push وPull Request (.github/workflows/tests.yml).
@@ -294,6 +295,7 @@ GIS Parcel Planner Final
                                          (يقارن بمجلد GIS_Parcel_Planner_Final_backup_zoning_* أو ZONING_BASELINE؛ ZR_DUMP=<مجلد> يحفظ النماذج)
   node tests/e2e_web_mercator.js       ← متصفح: Web Mercator (مربع ١٠٠ م، Shapefile اصطناعي، ملاحظة Shape_Area، نموذج القطعة الكبيرة
                                          وملاحظة شريط الارتداد المكبَّر)؛ MERC_ZIP وMERC_GDB لبيانات حقيقية محلية
+  node tests/real_data.js             ← متغيرات البيانات الحقيقية: غير مضبوط = تخطٍّ، مسار خاطئ = فشل (tests/lib/real-data.js)
   node tests/e2e_txform_scale.js      ← متصفح: قطعة عادية بشطفة قصيرة تحتفظ بكل الأطوال والارتدادات، وقطعة كبيرة من جزأين بفراغ
                                          تُختصر تسمياتها مع بقاء طول على كل جزء، و١٢ قيمة ارتداد مختلفة تُكتب كلها
   node tests/e2e_title_block.js        ← متصفح: اسم المكتب فارغ عند أول تشغيل، ويُحفظ بعد الكتابة، وتبقى إعدادات المستخدم المحفوظة

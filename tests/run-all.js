@@ -9,7 +9,8 @@
      SKIP   exited with code 0 but every check it printed was a skip (its data was not given), so nothing was tested
      FAIL   exited with a code other than 0 (the last lines of its output are shown)
    A line of a test's output counts as a skip when it mentions «skipped». Tests whose real data is not given
-   (GDB_MASTER, PP_GDB, PP_GDBS, ROAD_TEST_ZIP, MERC_ZIP, MERC_GDB) skip that part by themselves.
+   (GDB_MASTER, PP_GDB, PP_GDBS, ROAD_TEST_ZIP, MERC_ZIP, MERC_GDB) skip that part by themselves; one that is set to a wrong
+   path FAILs (tests/lib/real-data.js), so a part that was asked for and could not run is never counted as passed.
    The run fails (exit code 1) only when a test FAILs; SKIP does not fail it.
    tests/fixtures/grid-expected.json is restored after the run if a test rewrote it. */
 const {spawnSync}=require('node:child_process');

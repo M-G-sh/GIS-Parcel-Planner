@@ -26,8 +26,8 @@ m=PP.matchParcel(set,[ring,hole],{'اسم الصورة':'NAMED.jpg'});assert.equ
 ok('inside first, a point in a hole is outside, nearest within 40 m, a photo named in the parcel comes first');
 
 // 4) real geodatabases (skipped when absent)
-// given by the environment variable PP_GDBS: .gdb folders separated by «;» (nothing given: skipped)
-const list=(process.env.PP_GDBS||'').split(';').filter(d=>d&&fs.existsSync(path.join(d,'a00000001.gdbtable')));
+// given by the environment variable PP_GDBS: .gdb folders separated by «;» (nothing given: skipped; a path that is not a .gdb: fails)
+const list=require('./lib/real-data.js').realDataList('PP_GDBS','gdb');
 const source=dir=>({has:n=>fs.existsSync(path.join(dir,n)),size:n=>fs.statSync(path.join(dir,n)).size,
   read:async(n,s,e)=>{const fd=fs.openSync(path.join(dir,n),'r');try{const b=Buffer.alloc(Math.max(0,e-s)),r=fs.readSync(fd,b,0,b.length,s);return new Uint8Array(b.buffer,b.byteOffset,r)}finally{fs.closeSync(fd)}}});
 (async()=>{

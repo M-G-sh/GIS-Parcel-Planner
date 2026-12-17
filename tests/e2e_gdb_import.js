@@ -1,6 +1,7 @@
 'use strict';
 /* Browser test of «فتح قاعدة .gdb» in «استيراد الأرض» (filegdb.js + gdb-import.js) on a real municipal File Geodatabase
-   given by the environment variable GDB_MASTER (a .gdb folder; the test is skipped when it is not set).
+   given by the environment variable GDB_MASTER (a .gdb folder; the test is skipped when it is not set, and fails when it is set
+   to a path that is not a .gdb, see tests/lib/real-data.js).
    Checks: the parcel and street layers chosen automatically, the area shown on the map imported (only the parcels around it),
    coordinates converted (UTM 37N on WGS 84 for parcels, KSA-GRF17 for streets), parcel areas equal to the database's own
    SHAPE_Area, the parcel number field read, streets with name and width, the transaction form drawn with the street band only
@@ -8,9 +9,10 @@
    Needs playwright-core (NODE_PATH) and Chromium/Chrome (CHROME_PATH).  Run: node tests/e2e_gdb_import.js */
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 const {chromium}=require('playwright-core');
-const ROOT=path.resolve(__dirname,'..'),GDB=process.env.GDB_MASTER||'',OUT=process.env.GDB_SNAP||'';
+const {realData}=require('./lib/real-data.js');
+const ROOT=path.resolve(__dirname,'..'),GDB=realData('GDB_MASTER','gdb'),OUT=process.env.GDB_SNAP||'';
 const log=(...a)=>console.log('  ✓',...a);
-if(!GDB||!fs.existsSync(path.join(GDB,'a00000001.gdbtable'))){console.log('  ✓ skipped: no municipal .gdb given (set GDB_MASTER to run it)');process.exit(0)}
+if(!GDB){console.log('  ✓ skipped: no municipal .gdb given (set GDB_MASTER to run it)');process.exit(0)}
 function browserPath(){if(process.env.CHROME_PATH)return process.env.CHROME_PATH;
   return['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe','/usr/bin/google-chrome','/usr/bin/chromium','/usr/bin/chromium-browser'].find(p=>fs.existsSync(p))}
 const serve=()=>new Promise(res=>{const srv=http.createServer((q,out)=>{const file=path.join(ROOT,decodeURIComponent(new URL(q.url,'http://x').pathname));

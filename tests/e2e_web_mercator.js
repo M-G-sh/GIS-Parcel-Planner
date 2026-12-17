@@ -10,12 +10,15 @@
       at least 7 px wide so that they show, the street name once per run of street edges (repeated only where there is room).
       The import note explains that Shape_Area is the flat Web Mercator area and the area shown is on the ground; the form notes
       that the widened setback bands are not to scale.
-   D) optional, real data given by environment variables (skipped when unset): MERC_ZIP = a zipped Web Mercator shapefile with one
+   D) optional, real data given by environment variables (skipped when unset; a wrong path, or only one of the two, fails):
+      MERC_ZIP = a zipped Web Mercator shapefile with one
       parcel, MERC_GDB = a .gdb folder holding the same parcel; both are imported, at the same place, with the same area.
    Needs playwright-core and Chromium/Chrome (CHROME_PATH).  Run: npm test, or node tests/e2e_web_mercator.js */
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 const {chromium}=require('playwright-core');
-const ROOT=path.resolve(__dirname,'..'),REAL_ZIP=process.env.MERC_ZIP||'',REAL_GDB=process.env.MERC_GDB||'';
+const {realData}=require('./lib/real-data.js');
+const ROOT=path.resolve(__dirname,'..'),REAL_ZIP=realData('MERC_ZIP','file'),REAL_GDB=realData('MERC_GDB','gdb');
+if(!REAL_ZIP!==!REAL_GDB){console.error('  ✗ MERC_ZIP and MERC_GDB go together (the same parcel from a .zip and from a .gdb): set both, or neither.');process.exit(1)}
 const log=(...a)=>console.log('  ✓',...a);
 function browserPath(){if(process.env.CHROME_PATH)return process.env.CHROME_PATH;
   return['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe','/usr/bin/google-chrome','/usr/bin/chromium','/usr/bin/chromium-browser'].find(p=>fs.existsSync(p))}
@@ -100,7 +103,7 @@ function shapefile(){
     log(`its form: lengths ${tf.lens.join(' · ')}; setbacks ${tf.sbs.map(x=>x.t).join(' · ')} drawn ≥ ${Math.min(...tf.sbs.map(x=>x.px)).toFixed(1)} px wide; ${tf.names} street name(s)`);
 
     // D) optional real data (environment variables only)
-    if(!REAL_ZIP||!fs.existsSync(REAL_ZIP)||!REAL_GDB||!fs.existsSync(path.join(REAL_GDB,'a00000001.gdbtable')))log('real data skipped (set MERC_ZIP and MERC_GDB to run it)');
+    if(!REAL_ZIP)log('real data skipped (set MERC_ZIP and MERC_GDB to run it)');
     else{await page.evaluate(()=>closeBld());const before=(await state()).c;await page.setInputFiles('#parcelFile',REAL_ZIP);await imported(path.basename(REAL_ZIP),before);const z=await state();
       await page.setInputFiles('#gdbIn',REAL_GDB);await page.waitForFunction(()=>!document.getElementById('gdbModal').hidden,null,{timeout:20000});
       await page.selectOption('#gdbScope','all');await page.click('#gdbGo');await imported('.gdb /');const g=await state();

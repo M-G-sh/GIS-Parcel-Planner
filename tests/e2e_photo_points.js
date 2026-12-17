@@ -4,14 +4,16 @@
       a parcel with a point a few metres outside takes that one, a parcel whose attributes name a photo takes it by name, a parcel
       with no point nearby keeps the empty frame; the photo date comes from the photo name; the list offers the candidates;
       the layer is restored after a reload.
-   B) optional, a field-survey File Geodatabase given by the environment variable PP_GDB (skipped when it is not set):
+   B) optional, a field-survey File Geodatabase given by the environment variable PP_GDB (skipped when it is not set, fails when
+      it is set to a path that is not a .gdb):
       the folder is opened, its point layer and attachment table are read, the photo comes from inside the .gdb (JPEG bytes).
    C) «حذف الأرض» removes the parcel only: settings and user rules stay.
    Needs playwright-core (NODE_PATH) and Chromium/Chrome (CHROME_PATH).  Run: node tests/e2e_photo_points.js */
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),http=require('node:http'),zlib=require('node:zlib'),assert=require('node:assert/strict');
 const {chromium}=require('playwright-core');
 const ROOT=path.resolve(__dirname,'..'),TMP=fs.mkdtempSync(path.join(os.tmpdir(),'pp-e2e-'));
-const GDB=process.env.PP_GDB||'';
+const {realData}=require('./lib/real-data.js');
+const GDB=realData('PP_GDB','gdb');
 function browserPath(){if(process.env.CHROME_PATH)return process.env.CHROME_PATH;
   return['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe','/usr/bin/chromium','/usr/bin/google-chrome'].find(p=>fs.existsSync(p))}
 const log=(...a)=>console.log('  ✓',...a);
@@ -102,7 +104,7 @@ const near=(a,b)=>a&&a.every((v,i)=>Math.abs(v-b[i])<=12);
     await page.evaluate(()=>{S.urules.div=5;persist()});log('parcel removed from the map; user rules and the photo layer kept');
 
     console.log('B) File Geodatabase');
-    if(!GDB||!fs.existsSync(path.join(GDB,'a00000001.gdbtable')))log('skipped: no photo .gdb given (set PP_GDB to run it)');
+    if(!GDB)log('skipped: no photo .gdb given (set PP_GDB to run it)');
     else{await page.setInputFiles('#ppGdbIn',GDB);await page.waitForFunction(()=>PP_SET&&PP_SET.attach,null,{timeout:120000});
       const g=await page.evaluate(()=>({layer:PP_SET.layer,n:PP_SET.points.length,att:PP_SET.attach.count,f:PP_SET.fields,p:PP_SET.points[0]}));
       assert.ok(g.n>0&&g.att>0&&g.f.name,'point layer and attachments read: '+JSON.stringify(g).slice(0,200));
