@@ -6,6 +6,8 @@
       labels are thinned (bigParcel): lengths on the 4 longest edges of the main part and on the longest edge of the other part,
       so every part keeps a dimension (the hole's longest edge too, where it finds room: as before, a hole's label is never forced
       over others); each setback value is written once.
+   C) S-BIG with a different setback value on each of its 12 edges: there is not room for them all, yet every value is written
+      (on its own edge, over another label if it must) rather than left out, since the written values are the ones to rely on.
    Needs playwright-core and Chromium/Chrome (CHROME_PATH).  Run: npm test, or node tests/e2e_txform_scale.js */
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 const {chromium}=require('playwright-core');
@@ -62,6 +64,13 @@ const geojson=()=>Buffer.from(JSON.stringify({type:'FeatureCollection',features:
     const vals=b.sbs[1].map(x=>x.t);assert.deepEqual([...new Set(vals)].sort(),['2.5 م','3 م','6 م'],'each setback value written: '+vals);
     assert.equal(vals.length,new Set(vals).size,'each value once: '+vals);assert.ok(b.note,'widened bands noted');
     log(`S-BIG (two parts and a hole, some 800 m across): lengths ${b.lens[1].length} (main 4, other part 1${b.ringsWithLen.includes('hole')?', hole 1':''}), setbacks ${vals.join(' · ')} once each`);
+
+    // C) twelve different values on the large parcel: none left out
+    const VALS=[2,2.5,3,3.5,4,4.5,5,5.5,6,1.5,1.25,1.75];
+    const c=await form('S-BIG',`({role:i===1?'front':'side',name:i===1?'شارع الاختبار':'',sb:${JSON.stringify(VALS)}[i],sbSrc:'user'})`);
+    for(const [k,map] of [[0,'top'],[1,'plan']]){const got=c.sbs[k].map(x=>x.t);
+      assert.deepEqual([...new Set(got)].sort(),VALS.map(v=>`${v} م`).sort(),`S-BIG ${map}: all 12 values written: ${got}`);assert.equal(got.length,12,`${map}: each once`)}
+    log('S-BIG with 12 different setback values: all 12 written on both maps, none left out for lack of room');
     console.log(failed?'FAILED (page errors)':'ALL OK');if(failed)process.exitCode=1}
   catch(e){console.error(e);process.exitCode=1}
   finally{await browser.close();srv.close()}})();

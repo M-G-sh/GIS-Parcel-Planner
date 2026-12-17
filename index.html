@@ -2273,8 +2273,9 @@ function drawTx(m,geo,mini,T){
       const r=place(cands,g.e.main||(plan&&!g.e.hole));if(!r)return;halo(s2,r.p.x,r.p.y,r.sz,600,DIM.len,g.ang);diag.lengths.push({map:mapId,no:g.e.no,text:s2,q:r.q})});
     // setback: double arrow from the boundary to the setback line, value inside the band, or beside it with a leader.
     // An edge without an approved / saved setback gets «ارتداد غير محدد» along its inner side instead of a number.
-    // returns false when a value of a crowded plan found no free spot (it then goes on another edge with the same value)
-    const drawnSb=new Set(),drawSb=g=>{const sb=g.e.sb;if(drawnSb.has(g))return true;
+    // returns false when a value of a crowded plan found no free spot (it then goes on another edge with the same value);
+    // force = written on its best spot even over another label (a value that found room on no edge at all)
+    const drawnSb=new Set(),drawSb=(g,force=false)=>{const sb=g.e.sb;if(drawnSb.has(g))return true;
       if(sb===null){const s2='ارتداد غير محدد',cands=[];
         for(const f of [.5,.32,.68,.2,.8])for(const sz of [dimFs*.85,dimFs*.72]){const h=sz+2,p={x:g.a.x+(g.b.x-g.a.x)*f-g.d.x*(h/2+3),y:g.a.y+(g.b.y-g.a.y)*f-g.d.y*(h/2+3)};cands.push({p,sz,q:quad(p.x,p.y,width(s2,sz,600)+4,h,g.ang)})}
         const r=place(cands,plan);if(r){halo(s2,r.p.x,r.p.y,r.sz,600,'#a5442f',g.ang,'rtl');diag.missing.push({map:mapId,no:g.e.no,p:r.p})}return}
@@ -2286,14 +2287,17 @@ function drawTx(m,geo,mini,T){
             else for(const k of [band+4+h/2,band+6+h*1.5]){const p={x:P0.x+inw.x*k+g.t.x*along,y:P0.y+inw.y*k+g.t.y*along};cands.push({P0,mid,sz,lead:true,p})}}}}
       cands.forEach(cd=>cd.q=quad(cd.p.x,cd.p.y,width(s2,cd.sz,600)+4,cd.sz+2,g.ang));
       // a crowded plan: a value that finds no free spot goes on the next edge with the same value instead of over another label
-      const r=place(cands,!crowded&&(g.e.main||plan));if(!r)return false;const P1={x:r.P0.x+inw.x*band,y:r.P0.y+inw.y*band},hs=Math.min(5,Math.max(2.6,band/3.2));
+      const r=place(cands,force||!crowded&&(g.e.main||plan));if(!r)return false;const P1={x:r.P0.x+inw.x*band,y:r.P0.y+inw.y*band},hs=Math.min(5,Math.max(2.6,band/3.2));
       x.lineWidth=.9;x.strokeStyle=DIM.sb;
       if(band>=hs*2.4){line(r.P0.x,r.P0.y,P1.x,P1.y,DIM.sb,.9);arrowHead(r.P0,g.d,hs,DIM.sb);arrowHead(P1,inw,hs,DIM.sb)}
       else{const o=hs*2.2;line(r.P0.x+g.d.x*o,r.P0.y+g.d.y*o,P1.x+inw.x*o,P1.y+inw.y*o,DIM.sb,.9);arrowHead(r.P0,inw,hs,DIM.sb);arrowHead(P1,g.d,hs,DIM.sb)}
       if(r.lead){const tip={x:r.p.x+g.d.x*(r.sz/2+1),y:r.p.y+g.d.y*(r.sz/2+1)};line(r.mid.x,r.mid.y,tip.x,tip.y,DIM.sb,.7);x.beginPath();x.arc(r.mid.x,r.mid.y,1.3,0,Math.PI*2);x.fillStyle=DIM.sb;x.fill()}
       halo(s2,r.p.x,r.p.y,r.sz,600,DIM.sb,g.ang);diag.setbacks.push({map:mapId,no:g.e.no,sb,text:s2,P0:r.P0,P1,a:g.a,b:g.b,d:g.d,scale:s});drawnSb.add(g);return true};
+    // every value is written once: if neither its edge nor another edge with the same value has room, it is written on its own
+    // edge anyway (the written values are the ones to rely on, see sbNote), never left out
     E.forEach(g=>{if(drawSb(g)!==false||!crowded)return;
-      for(const o of [...E].sort((p,q)=>q.L-p.L))if(!shownSb.has(o)&&o.e.sb>0.005&&nE(o.e.sb,2)===nE(g.e.sb,2)){shownSb.add(o);if(drawSb(o)!==false)break}});
+      for(const o of [...E].sort((p,q)=>q.L-p.L))if(!shownSb.has(o)&&o.e.sb>0.005&&nE(o.e.sb,2)===nE(g.e.sb,2)){shownSb.add(o);if(drawSb(o)!==false)return}
+      drawSb(g,true)});
     // street names last, each inside its own road band and within its own frontage (a corner parcel's names never slide
     // into the crossing street); a street edge without a name reads «غير محدد»
     // a name already written on this map (a street met by two separate frontages) is repeated only where it finds a free spot
