@@ -2165,12 +2165,20 @@ function drawTx(m,geo,mini,T){
   const arrowHead=(tip,dir,sz,col)=>{const nx=-dir.y,ny=dir.x;x.beginPath();x.moveTo(tip.x,tip.y);x.lineTo(tip.x-dir.x*sz+nx*sz*.45,tip.y-dir.y*sz+ny*sz*.45);x.lineTo(tip.x-dir.x*sz-nx*sz*.45,tip.y-dir.y*sz-ny*sz*.45);x.closePath();x.fillStyle=col;x.fill()};
   const DIM={len:'#2f3331',sb:'#1660b8'};
   // plan=true draws like the after-setbacks plan: beige setback band, green buildable area with its area, grey dashed boundary
-  function drawMap(R,F,roadW,fs,numSz,lw,dimFs,avoid,plan){const mapId=plan?'plan':'top';
-    // the road band holds the edge length next to the boundary and, beyond it, the street name (so they never overlap)
-    roadW=Math.max(roadW,3+(dimFs+2)+fs*.9+4);
-    let s=Math.min(F.w/Math.max(1e-6,bbox(RP).x1-bbox(RP).x0),F.h/Math.max(1e-6,bbox(RP).y1-bbox(RP).y0)),c={x:0,y:0};
+  // the road band holds the edge length next to the boundary and, beyond it, the street name (so they never overlap)
+  const mapRoadW=(roadW,fs,dimFs)=>Math.max(roadW,3+(dimFs+2)+fs*.9+4);
+  // scale (px per metre) and centre that fit the parcel, its other parts and its road bands in the frame F
+  function mapFit(F,roadW){let s=Math.min(F.w/Math.max(1e-6,bbox(RP).x1-bbox(RP).x0),F.h/Math.max(1e-6,bbox(RP).y1-bbox(RP).y0)),c={x:0,y:0};
     for(let it=0;it<6;it++){const ext=RP.concat((m.allP||m.P).slice(m.P.length).map(p=>rotV(p,V)));streets.forEach(e=>{const q=rotV(e.nOut,V);[e.a,e.b].forEach(p0=>{const p=rotV(p0,V);ext.push({x:p.x+q.x*roadW*1.1/s,y:p.y+q.y*roadW*1.1/s})})});
       const b=bbox(ext);s=Math.min(F.w/Math.max(1e-6,b.x1-b.x0),F.h/Math.max(1e-6,b.y1-b.y0));c={x:(b.x0+b.x1)/2,y:(b.y0+b.y1)/2}}
+    return{s,c}}
+  // the plan (lower map) and whether the parcel is large: under 2 px per metre on the plan, i.e. some 120 m across or more.
+  // Only a large parcel has its crowded labels thinned and its thin setback bands widened (drawMap), on both maps alike;
+  // a parcel of ordinary size keeps every length and setback value, to scale
+  const PLAN={R:{x:342,y:397,w:310,h:348},F:{x:378,y:432,w:238,h:278},roadW:40,fs:18,numSz:22,lw:2.2,dimFs:12};
+  const bigParcel=mapFit(PLAN.F,mapRoadW(PLAN.roadW,PLAN.fs,PLAN.dimFs)).s<2;
+  function drawMap(R,F,roadW,fs,numSz,lw,dimFs,avoid,plan){const mapId=plan?'plan':'top';
+    roadW=mapRoadW(roadW,fs,dimFs);const{s,c}=mapFit(F,roadW);
     const T2=p=>{const v=rotV(p,V);return{x:F.x+F.w/2+(v.x-c.x)*s,y:F.y+F.h/2-(v.y-c.y)*s}};
     const path=ring=>{x.beginPath();ring.forEach((p,i)=>i?x.lineTo(p.x,p.y):x.moveTo(p.x,p.y));x.closePath()};
     x.save();x.beginPath();x.rect(R.x,R.y,R.w,R.h);x.clip();x.fillStyle=C.mapBg;x.fillRect(R.x,R.y,R.w,R.h);
@@ -2235,14 +2243,18 @@ function drawTx(m,geo,mini,T){
       taken.push(quad(p0.x,p0.y,width(noTxt,nsz,700)+4,nsz+2,0));diag.number.push({map:mapId,p:p0,holes:mainHoles,lines:[noTxt]})}
     // edges dimensioned here: every ring on the plan; the main ring on the small map (as before), which is too small for more
     const E=T.edges.filter(e=>plan||e.main&&!REF).map(e=>{const a=T2(e.a),b=T2(e.b),L=Math.hypot(b.x-a.x,b.y-a.y)||1;return{e,a,b,L,t:{x:(b.x-a.x)/L,y:(b.y-a.y)/L},d:sn(e),ang:upright(Math.atan2(b.y-a.y,b.x-a.x))}});
-    // a large parcel with many edges, some too short on paper for their length label: lengths on the 4 longest edges only, and each
-    // setback value once (on those edges, else on the longest edge having it); an unknown setback is still marked on every edge
-    const lenLbl=g=>`${nE(g.e.len,2)} م`,crowded=E.length>6&&E.some(g=>g.L<width(lenLbl(g),dimFs*.74,600)+8);
-    const shownLen=new Set(crowded?[...E].sort((p,q)=>q.L-p.L).slice(0,4):E),shownSb=new Set(crowded?[]:E);
+    // a large parcel (bigParcel) with many edges, some too short on paper for their length label: lengths on the 4 longest edges of
+    // the main ring and the longest edge of each other part or hole only (a hole's label, as always, only where it finds room), and
+    // each setback value once (on those edges, else on the longest edge having it); an unknown setback is still marked on every
+    // edge. A parcel of ordinary size keeps every label
+    const lenLbl=g=>`${nE(g.e.len,2)} م`,crowded=bigParcel&&E.length>6&&E.some(g=>g.L<width(lenLbl(g),dimFs*.74,600)+8);
+    const ringOf=g=>g.e.main?'main':g.e.R,longest=new Set();
+    if(crowded)for(const k of new Set(E.map(ringOf)))[...E].filter(g=>ringOf(g)===k).sort((p,q)=>q.L-p.L).slice(0,k==='main'?4:1).forEach(g=>longest.add(g));
+    const shownLen=crowded?longest:new Set(E),shownSb=new Set(crowded?[]:E);
     if(crowded){const vals=new Set();[...E].sort((p,q)=>(shownLen.has(q)-shownLen.has(p))||(q.L-p.L)).forEach(g=>{const k=g.e.sb>0.005?nE(g.e.sb,2):null;if(k&&!vals.has(k)){vals.add(k);shownSb.add(g)}})}
-    // a large parcel (under 2 px per metre on paper, i.e. some 160 m across or more): a setback thinner than MINB px is drawn MINB px
-    // wide so that it shows; its value and the area stay true. A smaller parcel keeps every setback to scale
-    const MINB=7,widen=plan&&zone&&s<2,bandPx=g=>Math.max((g.e.sb||0)*s,widen&&g.e.sb>0.005?MINB:0);
+    // a large parcel (bigParcel, the plan under 2 px per metre): a setback thinner than MINB px is drawn MINB px wide so that it
+    // shows; its value and the area stay true. A smaller parcel keeps every setback to scale
+    const MINB=7,widen=plan&&zone&&bigParcel,bandPx=g=>Math.max((g.e.sb||0)*s,widen&&g.e.sb>0.005?MINB:0);
     if(widen){const thin=E.filter(g=>g.e.sb>0.005&&g.e.sb*s<MINB);
       if(thin.length){x.save();pathAll();x.clip('evenodd');x.lineCap='butt';
         thin.forEach(g=>{x.beginPath();x.moveTo(g.a.x,g.a.y);x.lineTo(g.b.x,g.b.y);x.lineWidth=2*MINB;x.strokeStyle=BLD.band;x.stroke();
@@ -2300,7 +2312,7 @@ function drawTx(m,geo,mini,T){
     x.restore()}
   // the floating card covers the left of the top map, so labels keep out of it
   drawMap({x:5,y:82,w:650,h:293},{x:410,y:160,w:120,h:140},26,15,13,1.6,8.6,[{x:10,y:120},{x:345,y:120},{x:345,y:380},{x:10,y:380}]);
-  drawMap({x:342,y:397,w:310,h:348},{x:378,y:432,w:238,h:278},40,18,22,2.2,12,null,true);
+  drawMap(PLAN.R,PLAN.F,PLAN.roadW,PLAN.fs,PLAN.numSz,PLAN.lw,PLAN.dimFs,null,true);
   if(tx.north!==false){const nq=rotV({x:0,y:1},V),d={x:nq.x,y:-nq.y},cx=630,cy=110,r=19,nx=-d.y,ny=d.x;
     x.beginPath();x.arc(cx,cy,r,0,Math.PI*2);x.fillStyle='rgba(255,255,255,.94)';x.fill();x.lineWidth=1;x.strokeStyle='#c9cecb';x.stroke();
     // arrow: dark head toward north, light tail, "N" just inside the rim at the tip
