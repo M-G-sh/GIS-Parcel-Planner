@@ -1,0 +1,31 @@
+# Runs the automated tests (npm test) on every push and pull request.
+# Only synthetic test data is used; real geodatabases are never part of the repository.
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install test dependencies
+        run: npm ci
+
+      - name: Run tests
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: npm test

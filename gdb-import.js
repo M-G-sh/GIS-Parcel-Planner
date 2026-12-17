@@ -5,10 +5,10 @@
      field) and the street layer (a street-name or width field) are chosen automatically and can be changed.
    · Scope: the area shown on the map (a municipal layer holds hundreds of thousands of parcels — too many for one browser page)
      or the whole layer when it is small enough. Only rows whose extent meets the area are decoded.
-   · Coordinates: geographic, or UTM on WGS 84 / KSA-GRF17 (prjInfo). Parcels keep their layer coordinates and CRS like a
+   · Coordinates: geographic, UTM on WGS 84 / KSA-GRF17, or Web Mercator (prjInfo; Web Mercator parcels become degrees). Parcels keep their layer coordinates and CRS like a
      shapefile (useParcelLayer stores them in WGS 84); streets are converted to WGS 84 like a shapefile (setRoadLayer).
    · Attribute values: text and numbers as they are, dates as YYYY-MM-DD, empty values as '' (as a shapefile gives them).
-   Uses the planner's own functions (index.html): useParcelLayer, setRoadLayer, roadConverter, prjInfo, ll2utm, pickLabel, largest,
+   Uses the planner's own functions (index.html): useParcelLayer, setRoadLayer, roadConverter, prjInfo, parcelInput, prjLabel, ll2utm, ll2merc, pickLabel, largest,
    drawGisLayers, setView, toast, esc. */
 (function () {
   'use strict';
@@ -37,6 +37,7 @@
     let pts;
     if (p?.kind === 'geo') pts = ll.map(([la, lo]) => ({ x: lo, y: la }));
     else if (p?.kind === 'utm' && p.datum === 'WGS84') pts = ll.map(([la, lo]) => ll2utm(la, lo, p.zone));
+    else if (p?.kind === 'merc') pts = ll.map(([la, lo]) => ll2merc(la, lo));
     else return null;
     const xs = pts.map(v => v.x), ys = pts.map(v => v.y);
     return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
@@ -55,7 +56,7 @@
   const tableOf = sel => G.tables.find(t => t.file === q(sel).value) || null;
   function hint() {
     const P = tableOf('#gdbParcels'), R = tableOf('#gdbRoads'), all = q('#gdbScope').value === 'all';
-    const sys = t => { const p = prjInfo(t.geo.wkt); return p?.kind === 'geo' ? 'إحداثيات جغرافية' : p?.kind === 'utm' ? `UTM ${p.zone} شمال${p.datum === 'WGS84' ? '' : ' — مرجع غير مدعوم'}` : 'إسقاط غير مدعوم' };
+    const sys = t => { const p = prjInfo(t.geo.wkt); return p?.kind === 'geo' ? 'إحداثيات جغرافية' : p?.kind === 'utm' ? `UTM ${p.zone} شمال${p.datum === 'WGS84' ? '' : ' — مرجع غير مدعوم'}` : p?.kind === 'merc' ? 'Web Mercator' : 'إسقاط غير مدعوم' };
     const big = [P, R].filter(t => t && t.validRows > MAX_ROWS);
     q('#gdbHint').textContent = (P ? `القطع: ${P.name} (${sys(P)}). ` : '') + (R ? `الشوارع: ${R.name} (${sys(R)}). ` : '') +
       (all && big.length ? `«${big.map(t => t.name).join('، ')}» أكبر من ${fmtN(MAX_ROWS)} عنصر: اختر «منطقة الخريطة» بعد تقريب الخريطة على المنطقة.` :
@@ -77,10 +78,10 @@
     if (!P) { toast('اختر طبقة القطع.'); return }
     const go = q('#gdbGo'); go.disabled = true;
     try {
-      // parcels: kept in their own coordinates with their CRS, like a shapefile
-      const prj = prjInfo(P.geo.wkt), rows = await readLayer(P, scope, 'القطع'), list = [];
+      // parcels: kept in their own coordinates with their CRS, like a shapefile (Web Mercator converted to degrees: parcelInput)
+      const { prj, pt } = parcelInput(prjInfo(P.geo.wkt)), rows = await readLayer(P, scope, 'القطع'), list = [];
       rows.forEach(r => { const g = r[P.geo.name]; if (!g || g.type !== 'polygon') return;
-        const rings = g.parts.map(part => part.map(p => ({ x: p.x, y: p.y }))), ring = largest(rings); if (!ring) return;
+        const rings = g.parts.map(part => part.map(pt)), ring = largest(rings); if (!ring) return;
         const attrs = attrsOf(P, r);
         list.push({ label: pickLabel(attrs, list.length), ring, rings, geometry: { type: 'Polygon', coordinates: rings.map(x => x.map(p => [p.x, p.y])) }, sourceId: attrs.OBJECTID ?? '', prj, attrs }) });
       if (!list.length) throw new Error(scope === 'view' ? 'لا توجد قطع في منطقة الخريطة الظاهرة' : 'لا توجد قطع في الطبقة');
@@ -94,7 +95,7 @@
       }
       closeDialog();
       const info = `من ‎${G.src.name}‎ › ${P.name}${scope === 'view' ? ' (منطقة الخريطة)' : ''} · ` +
-        (prj?.kind === 'utm' ? `الإسقاط: UTM نطاق ${prj.zone} شمال` : prj?.kind === 'geo' ? 'الإسقاط: إحداثيات جغرافية' : 'إسقاط غير معروف');
+        prjLabel(prj);
       await useParcelLayer(list, `${G.src.name} / ${P.name}`, info, roadNote);
     } catch (e) { q('#gdbStatus').textContent = ''; toast('تعذّر الاستيراد: ' + (e.message || e)) }
     finally { go.disabled = false }
